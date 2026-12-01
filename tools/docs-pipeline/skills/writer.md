@@ -51,7 +51,7 @@ Use the flow-style list for `actions` exactly as shown. `index.md` uses `actions
 ## Before you start
 
 - Permission: **<permission, exactly as the brief names it>**
-- <prerequisite actions, as plain links to the page that covers them when it's in this feature; as plain text otherwise>
+- <prerequisite actions, as plain links to the page that covers them when it's in this feature; otherwise named by the UI label the brief gives in bold (for example **Upload an existing form**), never by the inventory's action name>
 - <edition / deployment / setting the reader needs, if any>
 
 ## <Task heading per action, in the user's words>

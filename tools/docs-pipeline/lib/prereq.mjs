@@ -16,10 +16,12 @@ export function prereqIds(cell) {
 /** Human-readable rendering: "A, then either B or C". Used in briefs. */
 export function describePrereqs(cell, labelFor) {
   if (!cell || cell.trim() === '—') return 'None';
+  // Separators first, on the raw cell (action ids contain no commas or pipes),
+  // so a comma inside a label ("from a prompt, link or image") stays a comma.
   return cell
-    .replace(ID, (id) => labelFor(id))
     .replace(/\s*\|\s*/g, ' or ')
-    .replace(/\s*,\s*/g, '; and ');
+    .replace(/\s*,\s*/g, '; and ')
+    .replace(ID, (id) => labelFor(id));
 }
 
 /**

@@ -71,6 +71,9 @@ async function extract() {
 
   const label = new Map(rows.map((r) => [r.action_id, r.action]));
   const capOf = new Map(rows.map((r) => [r.action_id, r.capability]));
+  // The label a reader sees for an action: the last step of its nav path ("Upload an existing form"),
+  // falling back to the inventory's action name when there's no nav path.
+  const uiLabel = new Map(rows.map((r) => [r.action_id, (r.nav_path || '').split('›').pop().split(';')[0].trim() || r.action]));
 
   for (const f of features) {
     const mine = rows.filter((r) => r.capability === f.capability && r.release === release);
@@ -90,8 +93,9 @@ async function extract() {
       return {
         ...clean,
         prerequisites_in_feature: prereqs.filter((p) => capOf.get(p) === f.capability),
-        prerequisites_elsewhere: prereqs.filter((p) => capOf.get(p) !== f.capability).map((p) => ({ id: p, action: label.get(p) ?? p, capability: capOf.get(p) ?? 'unknown' })),
-        prerequisites_text: describePrereqs(r.prerequisites, (id) => `"${label.get(id) ?? id}"`),
+        prerequisites_elsewhere: prereqs.filter((p) => capOf.get(p) !== f.capability).map((p) => ({ id: p, action: label.get(p) ?? p, uiLabel: uiLabel.get(p) ?? label.get(p) ?? p, capability: capOf.get(p) ?? 'unknown' })),
+        // Other features' prerequisites are named by their UI label, since readers can't follow a link to them yet.
+        prerequisites_text: describePrereqs(r.prerequisites, (id) => (capOf.get(id) !== f.capability ? `**${uiLabel.get(id) ?? id}**` : `"${label.get(id) ?? id}"`)),
         unverified: isUnverified(r),
       };
     });
@@ -127,7 +131,7 @@ function brief(f, actions, problems) {
     const fields = ['purpose', 'permissions', 'surfaces', 'nav_path', 'edition', 'deployment', 'status', 'concepts', 'limitations', 'notes', 'existing_doc'];
     for (const k of fields) if (a[k]) lines.push(`- **${k}:** ${a[k]}`);
     lines.push(`- **before this:** ${a.prerequisites_text}`);
-    if (a.prerequisites_elsewhere.length) lines.push(`- **prerequisites outside this feature (not documented in this version yet; name them, don't link):** ${a.prerequisites_elsewhere.map((p) => `${p.action} (${p.capability})`).join('; ')}`);
+    if (a.prerequisites_elsewhere.length) lines.push(`- **prerequisites outside this feature (not documented in this version yet; name each by its UI label in bold, don't link):** ${a.prerequisites_elsewhere.map((p) => `**${p.uiLabel}** (${p.action}; ${p.capability})`).join('; ')}`);
     lines.push('');
   }
   const userTerms = terms.filter((t) => !isTechnical(t));
