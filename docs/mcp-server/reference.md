@@ -29,7 +29,7 @@ Permissions are named as they appear on the role editor in **Manage › Roles**.
 | Change a draft form from an AI assistant | Design › Manage forms & flows you create and that are shared with you | — | MCP connector |
 | Publish a form from an AI assistant | Design › Manage forms & flows you create and that are shared with you | — | MCP connector |
 | Unpublish a form from an AI assistant | Design › Manage forms & flows you create and that are shared with you | — | MCP connector |
-| Browse shared subflows and decision tables from an AI assistant | Design › Manage advance flows (BPMNs + SubFlows + Decision Tables) | — | MCP connector |
+| Browse shared subflows from an AI assistant | Design › Manage advance flows (BPMNs + SubFlows + Decision Tables) | — | MCP connector |
 | Attach a shared workflow to a form from an AI assistant | Design › Manage forms & flows you create and that are shared with you | — | MCP connector |
 | View who can use a form from an AI assistant | Design › Manage forms & flows you create and that are shared with you | — | MCP connector |
 | Set who can use a form from an AI assistant | Design › Manage forms & flows you create and that are shared with you | — | MCP connector |
