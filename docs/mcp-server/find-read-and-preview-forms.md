@@ -1,64 +1,62 @@
 ---
-title: Find, read and preview forms
+title: Find, read and preview forms from an AI assistant
 sidebar_label: Find, read and preview forms
 sidebar_position: 30
-description: Ask your AI assistant to find a formsflow.ai form, read its fields and settings, and show how it looks to the people who fill it in.
+description: Ask your AI assistant to find a formsflow.ai form, read its full definition and show how it looks to the people who fill it in.
 actions: [mcp.list-forms, mcp.get-form, mcp.preview-form]
 ---
 
-# Find, read and preview forms
+# Find, read and preview forms from an AI assistant
 
-With your AI assistant connected to formsflow.ai, you can find the form you want to work on without opening formsflow. The assistant can read the form's fields and settings and show how it looks to the people who fill it in. This is usually the first step before you change a form, its permissions or its workflow.
+Before you change a form or review its submissions, you need to find it and see what's in it. Your AI assistant can search your formsflow.ai forms, read a form's fields, layout and settings, and show you the form as the people who fill it in see it, without you opening formsflow.
 
 ## Before you start
 
-- [Connect an AI assistant to formsflow](./connect-an-ai-assistant.md).
-- Permission to list forms, any one of:
+- Your AI assistant is connected to formsflow. See [Connect an AI assistant to formsflow](./connect-an-ai-assistant.md).
+- Permission to find forms, any one of:
   - **Design › View forms & flows**
   - **Design › Manage forms & flows you create and that are shared with you**
   - **Submit › Manage submissions (create, save drafts, resubmit)**
   - **Submit › View their own past submissions**
-- Permission to read a form's definition or preview it, any one of:
+- Permission to read a form's definition or preview it, either of:
   - **Design › View forms & flows**
   - **Design › Manage forms & flows you create and that are shared with you**
 
 ## Find a form
 
-1. Ask your assistant to list your forms. For example: "List my formsflow forms."
-2. To narrow the list, add a search term or a publish state. For example: "Find published formsflow forms with 'travel' in the name."
-3. If the list is long, ask for the next page.
+1. Ask your assistant to list or search your formsflow forms. For example: "Find my formsflow forms with 'leave' in the name."
+2. To narrow the list, ask for published forms only or drafts only.
+3. If there are many forms, ask for the next page.
+
+The list shows only the forms your roles let you see. formsflow filters it for you.
 
 ## Read a form's full definition
 
-1. Name the form you want. For example: "Show me the fields in the Travel Request form."
-2. Ask follow-up questions about it. For example: "Which fields are required?" or "Which fields are hidden?"
+1. Ask your assistant to read the form by name. For example: "Read the full definition of the Leave request form and explain its fields."
 
-The assistant gets the form's fields, layout and settings, including hidden fields. It uses this to explain the form or to change it for you.
+The assistant gets the form's fields, layout and settings. It can explain them or use them to suggest changes.
+
+Reading a form's definition needs a designer permission. If you only have submitter or reviewer permissions, the request is refused. Ask your administrator for **Design › View forms & flows** if you need it.
 
 ## Preview a form
 
-1. Ask your assistant to preview the form. For example: "Preview the Travel Request form."
-2. Look at the preview in the chat. If your assistant supports MCP Apps, the form appears inline. Otherwise you get the form as text and a share link.
+1. Ask your assistant to preview the form. For example: "Preview the Leave request form."
 
-:::warning
-The share link always points to the form's public page, even when the form isn't published or doesn't allow anonymous submissions. It works only for people who could open the form there. Check the form's state before you send the link to anyone.
-:::
+If your assistant supports MCP Apps, the preview appears in the chat. If it doesn't, the assistant shows the form as text, and a share link when the form has one.
 
-3. To let others see the form, share the link only with people who could open the form on its public page.
+You can preview only forms you're allowed to view or edit, as set by the form's **Who Can View/Edit This Form** setting. If the preview is refused, ask the form's owner to add one of your roles to that setting.
 
 ## Check that it worked
 
-- A list request returns form names that match your search.
-- A read request returns the form's fields and settings in the chat.
-- A preview shows the form in the chat, or as text with a link.
+- Finding forms: the assistant lists form names you recognize from formsflow.
+- Reading a definition: the assistant can describe the form's fields and settings.
+- Previewing: you see the form's fields laid out as they appear to the person filling it in, either in the chat or as text.
 
 ## Things to know
 
-- The form list shows only the forms your roles let you see. formsflow filters it for you.
-- Reading a form's full definition needs a designer permission. People with only submitter or reviewer permissions are refused.
-- You can preview only forms you're allowed to view or edit, set by the form's **Who Can View/Edit This Form** setting.
-- The preview can't be filled in or submitted from the chat.
+- The preview is for looking only. You can't fill it in or submit it from the chat.
+- The share link always points to the form's public page, even when the form is unpublished or doesn't allow anonymous submissions. It only works for people who could open the form there, so check that before you send the link to anyone.
 
 ## Next step
 
-[Create, change and publish a form](./create-change-and-publish-forms.md), or [control who can use a form](./control-who-can-use-a-form.md).
+[Create, change and publish a form](./create-change-and-publish-forms.md)
