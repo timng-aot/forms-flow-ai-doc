@@ -27,6 +27,10 @@
     "8.0": {
       "version": "8.0.0",
       "label": "8.0"
+    },
+    "8.1": {
+      "version": "8.1.0",
+      "label": "8.1"
     }
   },
   "features": [
@@ -64,6 +68,13 @@
       "title": "Forms",
       "position": 8,
       "addedIn": "8.0"
+    },
+    {
+      "key": "forms-ai",
+      "capability": "forms",
+      "title": "Forms with AI",
+      "position": 13,
+      "addedIn": "8.1"
     },
     {
       "key": "workflows",

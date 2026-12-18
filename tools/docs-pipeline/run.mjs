@@ -108,6 +108,15 @@ async function extract() {
     const mine = all.filter(inScope);
     const outOfScope = all.filter((r) => !inScope(r));
     const outIds = new Set(outOfScope.map((r) => r.action_id));
+    // Same-capability actions that a later release adds (for example the 8.1 AI actions of Forms):
+    // this release's pages must not name or link them, so they drop out of every prerequisite.
+    // Actions an earlier release added count as prerequisites outside this feature.
+    const inFeatureIds = new Set(all.map((r) => r.action_id));
+    const laterIds = new Set(rows.filter((r) => r.capability === f.capability && parseFloat(r.release) > parseFloat(release)).map((r) => r.action_id));
+    const withoutLater = (cell) => [...laterIds].reduce((c, id) => {
+      const e = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return c.replace(new RegExp(`\\s*\\|\\s*${e}(?![\\w.-])`), '').replace(new RegExp(`${e}(?![\\w.-])\\s*\\|\\s*`), '');
+    }, cell ?? '');
     const ordered = orderActions(mine);
 
     const problems = [];
@@ -125,16 +134,16 @@ async function extract() {
 
     const actions = ordered.map((r) => {
       const clean = Object.fromEntries(Object.entries(r).filter(([k]) => !PRIVATE_FIELDS.includes(k)));
-      const prereqs = prereqIds(r.prerequisites);
+      const prereqs = prereqIds(withoutLater(r.prerequisites)).filter((p) => !laterIds.has(p));
       return {
         ...clean,
         surfaces: scopedSurfaces(r).join(', '),
-        prerequisites_in_feature: prereqs.filter((p) => capOf.get(p) === f.capability && !outIds.has(p)),
+        prerequisites_in_feature: prereqs.filter((p) => inFeatureIds.has(p) && !outIds.has(p)),
         // Set-up steps outside the docs scope (for example deploying a service): the reader's
         // installation already has them, or whoever runs it does them. Named, never linked.
         prerequisites_out_of_scope: prereqs.filter((p) => outIds.has(p)).map((p) => ({ id: p, action: label.get(p) ?? p })),
-        prerequisites_elsewhere: prereqs.filter((p) => capOf.get(p) !== f.capability).map((p) => ({ id: p, action: label.get(p) ?? p, capability: capOf.get(p) ?? 'unknown' })),
-        prerequisites_text: describePrereqs(r.prerequisites, (id) => `"${label.get(id) ?? id}"`),
+        prerequisites_elsewhere: prereqs.filter((p) => !inFeatureIds.has(p)).map((p) => ({ id: p, action: label.get(p) ?? p, capability: capOf.get(p) ?? 'unknown' })),
+        prerequisites_text: describePrereqs(withoutLater(r.prerequisites), (id) => `"${label.get(id) ?? id}"`),
         unverified: isUnverified(r),
       };
     });
