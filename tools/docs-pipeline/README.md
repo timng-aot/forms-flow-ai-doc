@@ -67,6 +67,29 @@ Working files go to `tools/docs-pipeline/build/<release>/<feature>/` (git-ignore
 | `verify-report.md` | Every claim checked, with its verdict and basis (brief row or code path) | No: goes in the PR description |
 | `lint-report.md` | Lint output | No |
 
+## Choosing the model and keeping runs apart
+
+`draft` accepts `--model <id>` and `--effort <low|medium|high|xhigh|max>`, passed to the Claude Code CLI; without them the CLI's session default applies. `--run <id>` (on any command) moves the working files to `build/<release>/runs/<id>/<feature>/`, so runs of the same release don't overwrite each other. Run `extract` with the same `--run`, because the brief names its own output folder.
+
+```bash
+node tools/docs-pipeline/run.mjs extract --inventory tools/docs-pipeline/input/inventory.csv --release 8.0 --run sonnet-medium
+node tools/docs-pipeline/run.mjs draft --release 8.0 --run sonnet-medium --model claude-sonnet-5-5 --effort medium
+```
+
+Each feature folder gets a `usage.json`: the run's settings (model, effort, code repo refs, CLI version) and, per stage, input, output, thinking, cache-read and cache-creation tokens, cost, time and turns. By default `draft` loads only the project's settings (`--setting-sources project,local`), so user-level hooks and plugins don't add context to every call; pass `--user-settings` to load yours.
+
+### Comparing runs
+
+`compare.mjs` compares runs of the same release (needs two or more):
+
+```bash
+node tools/docs-pipeline/compare.mjs metrics --release 8.0 --runs opus-medium,sonnet-medium,haiku-medium   # lints each run, then writes build/8.0/compare/report.md
+node tools/docs-pipeline/compare.mjs blind   --release 8.0 --runs opus-medium,sonnet-medium,haiku-medium   # pages relabelled A, B, C per feature, plus a scores.csv
+node tools/docs-pipeline/compare.mjs unblind --release 8.0                                                  # average score per run, after scores.csv is filled in
+```
+
+`metrics` reports tokens, cost and time (from `usage.json`), mechanical readability (Flesch reading ease, Flesch-Kincaid grade, sentence length, steps per how-to) and lint counts. The readability numbers are rough signals, not a verdict. Accuracy and voice need a reader: read each run's `verify-report.md` and `review-notes.md`, and score the blind copies. The key to the labels is `build/<release>/compare/blind-key.json`; don't open it until you've scored.
+
 ## Inputs
 
 - **Inventory CSV.** Export the *Inventory* tab of "formsflow.ai V8.3+ Docs — Action Inventory". Columns used: `action_id, action, purpose, capability, permissions, surfaces, nav_path, edition, deployment, status, prerequisites, concepts, limitations, notes, existing_doc, release`. `source` and `owner` are dropped at extract. The CSV is git-ignored because it names internal sources; never commit it here.
