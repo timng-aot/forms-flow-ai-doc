@@ -78,6 +78,8 @@ node tools/docs-pipeline/run.mjs draft --release 8.0 --run sonnet-medium --model
 
 Each feature folder gets a `usage.json`: the run's settings (model, effort, code repo refs, CLI version) and, per stage, input, output, thinking, cache-read and cache-creation tokens, cost, time and turns. By default `draft` loads only the project's settings (`--setting-sources project,local`), so user-level hooks and plugins don't add context to every call; pass `--user-settings` to load yours.
 
+`draft` also gives the session access to the four code repos in `config.json` (`--add-dir`), which must sit next to this repo (`../forms-flow-ai-ee` and the others); it stops if one is missing. Without that access a session can refuse `git grep` on the repos, and the verifier then "verifies" from the brief alone. If the verifier's report is missing, or says it couldn't read the code, `draft` stops before the editor and principles stages. Pass `--allow-unverified` to carry on anyway, and only when you accept pages that were not checked against code.
+
 ### Comparing runs
 
 `compare.mjs` compares runs of the same release (needs two or more):
@@ -88,7 +90,7 @@ node tools/docs-pipeline/compare.mjs blind   --release 8.0 --runs opus-medium,so
 node tools/docs-pipeline/compare.mjs unblind --release 8.0                                                  # average score per run, after scores.csv is filled in
 ```
 
-`metrics` reports tokens, cost and time (from `usage.json`), mechanical readability (Flesch reading ease, Flesch-Kincaid grade, sentence length, steps per how-to) and lint counts. The readability numbers are rough signals, not a verdict. Accuracy and voice need a reader: read each run's `verify-report.md` and `review-notes.md`, and score the blind copies. The key to the labels is `build/<release>/compare/blind-key.json`; don't open it until you've scored.
+`metrics` reports tokens, cost and time (from `usage.json`), mechanical readability (Flesch reading ease, Flesch-Kincaid grade, sentence length, steps per how-to), lint counts, and what each verifier did (claims by verdict, and the share of rows that cite a code line). The report warns when a verifier didn't read the code, when a report is missing, or when a report's own claim count disagrees with its table. The readability numbers are rough signals, not a verdict, and the verification counts show effort, not correctness. Accuracy and voice need a reader: read each run's `verify-report.md` and `review-notes.md`, spot-check "supported" claims against the code, and score the blind copies. The key to the labels is `build/<release>/compare/blind-key.json`; don't open it until you've scored.
 
 ## Inputs
 
