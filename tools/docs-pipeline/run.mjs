@@ -309,6 +309,13 @@ async function draft() {
   if (model) cliArgs.push('--model', model);
   if (effort) cliArgs.push('--effort', effort);
   if (isolated) cliArgs.push('--setting-sources', 'project,local');
+  // The verifier reads the code repos next to this one with `git -C ../<repo>`. Without --add-dir
+  // a session may refuse git outside the docs repo, and the stage then "verifies" from the brief alone.
+  // Listed last because --add-dir takes a list.
+  const repoDirs = config.codeRepos.map((c) => path.resolve(SITE, '..', c.name));
+  const missingRepos = repoDirs.filter((d) => !fs.existsSync(d));
+  if (missingRepos.length) die(`code repos not found next to this one: ${missingRepos.map((d) => path.basename(d)).join(', ')}`);
+  cliArgs.push('--add-dir', ...repoDirs);
   const claudeVersion = spawnSync('claude', ['--version'], { encoding: 'utf8', shell: process.platform === 'win32' }).stdout?.trim() ?? 'unknown';
 
   for (const f of features) {
@@ -349,6 +356,14 @@ async function draft() {
       };
       record.meta.updated = new Date().toISOString();
       write(usageFile, JSON.stringify(record, null, 2) + '\n');
+      // A verifier that couldn't read the code has checked nothing. Stop before the editor and
+      // principles stages spend more on unverified pages (--allow-unverified carries on).
+      if (stage === 'verifier' && !args['allow-unverified']) {
+        const reportFile = path.join(buildDir(f), 'verify-report.md');
+        const report = fs.existsSync(reportFile) ? fs.readFileSync(reportFile, 'utf8') : '';
+        if (!report) die(`${f.key}: the verifier wrote no verify-report.md (see ${path.relative(SITE, path.join(buildDir(f), 'verifier-log.md'))}). Fix that and rerun with --stage verifier, or pass --allow-unverified.`);
+        if (/code checked:?\s*none|access (was )?blocked|code (was|could) not be (read|checked)|not checked against code/i.test(report)) die(`${f.key}: the verifier could not read the code, so nothing was verified (see verify-report.md). Fix the access and rerun with --stage verifier, or pass --allow-unverified.`);
+      }
     }
   }
   console.log('Drafts written. Run lint next, then read review-notes.md (including "Design principles") and verify-report.md before publishing.');
