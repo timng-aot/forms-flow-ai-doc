@@ -136,17 +136,22 @@ function verifyStats(file) {
   const rows = Object.fromEntries(VERDICTS.map((v) => [v, 0]));
   let n = 0;
   let cites = 0;
+  let lineCites = 0;
   for (const line of text.split(/\r?\n/)) {
     if (!line.startsWith('|')) continue;
     const cells = line.replace(/^\||\|\s*$/g, '').split('|').map((c) => c.trim());
     const verdict = cells.map((c) => c.match(/^(supported|corrected|removed|unclear)\b/i)?.[1]?.toLowerCase()).find(Boolean);
     if (!verdict) continue;
     rows[verdict]++; n++;
-    if (/:\d+|\blines? \d+/.test(cells[cells.length - 1])) cites++;
+    const basis = cells[cells.length - 1];
+    const hasLine = /:\d+|\blines? \d+|~line \d+/.test(basis);
+    // Models cite differently: some give file:line, others a file and function name.
+    if (hasLine) lineCites++;
+    if (hasLine || /\b[\w.-]+\.(?:jsx?|tsx?|py|java|json|ya?ml|mjs)\b/.test(basis)) cites++;
   }
   const m = text.match(/Claims checked:\s*(\d+)\s*·\s*supported[^:]*:\s*(\d+)\s*·\s*corrected:\s*(\d+)\s*·\s*removed:\s*(\d+)\s*·\s*unclear:\s*(\d+)/);
   return {
-    rows, n, cites,
+    rows, n, cites, lineCites,
     statedClaims: m ? +m[1] : null,
     // The verifier says it didn't read the code (for example, git access to the repos was refused).
     noCode: /code checked:?\s*none|access (was )?blocked|code (was|could) not be (read|checked)|not checked against code/i.test(text),
@@ -168,7 +173,7 @@ async function metrics() {
     const tot = ZERO();
     const usage = { total: Object.fromEntries(USAGE_FIELDS.map((k) => [k, 0])), byStage: {}, models: new Set(), efforts: new Set(), complete: true };
     const lint = { errors: 0, warnings: 0, lines: [], missing: 0 };
-    const verify = { reports: 0, missing: [], noCode: [], n: 0, cites: 0, rows: Object.fromEntries(VERDICTS.map((v) => [v, 0])), summaryMismatch: [] };
+    const verify = { reports: 0, missing: [], noCode: [], n: 0, cites: 0, lineCites: 0, rows: Object.fromEntries(VERDICTS.map((v) => [v, 0])), summaryMismatch: [] };
     const perFeature = {};
     for (const k of features) {
       const dir = runDir(id, k);
@@ -197,7 +202,7 @@ async function metrics() {
       const vs = verifyStats(path.join(dir, 'verify-report.md'));
       if (!vs) verify.missing.push(k);
       else {
-        verify.reports++; verify.n += vs.n; verify.cites += vs.cites;
+        verify.reports++; verify.n += vs.n; verify.cites += vs.cites; verify.lineCites += vs.lineCites;
         for (const v of VERDICTS) verify.rows[v] += vs.rows[v];
         if (vs.noCode) verify.noCode.push(k);
         if (vs.statedClaims !== null && vs.statedClaims !== vs.n) verify.summaryMismatch.push(`${k} (summary ${vs.statedClaims}, rows ${vs.n})`);
@@ -245,11 +250,11 @@ function report(features, skipped, result) {
   out.push(table(['Run', ...rl], ids.map((id) => [id, ...rk.map((k) => result[id].readability[k])])), '');
   out.push('### FK grade by feature', '', table(['Feature', ...ids], features.map((k) => [k, ...ids.map((id) => result[id].perFeature[k].fleschKincaidGrade)])), '');
 
-  out.push('## Verification (from each run\'s verify-report.md)', '', 'Claims are the rows of each report\'s table. "Cites code" is the share of rows whose basis names a file and line, which shows the verifier read the code but not that it was right. More corrections can mean a better verifier or a weaker writer: this table can\'t tell which.', '');
+  out.push('## Verification (from each run\'s verify-report.md)', '', 'Claims are the rows of each report\'s table. "Cites code" is the share of rows whose basis names a source file or a line, and "with line" the share that give a line number; both show the verifier read the code, not that it was right. More corrections can mean a better verifier or a weaker writer: this table can\'t tell which.', '');
   const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '–');
-  out.push(table(['Run', 'Reports', 'Claims', 'Supported', 'Corrected', 'Removed', 'Unclear', 'Cites code'], ids.map((id) => {
+  out.push(table(['Run', 'Reports', 'Claims', 'Supported', 'Corrected', 'Removed', 'Unclear', 'Cites code', 'with line'], ids.map((id) => {
     const v = result[id].verify;
-    return [id, `${v.reports}/${features.length}`, v.n, v.rows.supported, v.rows.corrected, v.rows.removed, v.rows.unclear, pct(v.cites, v.n)];
+    return [id, `${v.reports}/${features.length}`, v.n, v.rows.supported, v.rows.corrected, v.rows.removed, v.rows.unclear, pct(v.cites, v.n), pct(v.lineCites, v.n)];
   })), '');
   const warns = ids.flatMap((id) => {
     const v = result[id].verify;
