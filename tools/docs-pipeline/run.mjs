@@ -297,25 +297,46 @@ async function draft() {
   const tools = 'Read,Glob,Grep,Write,Edit,Bash(git -C *),Bash(git grep *),Bash(git show *)';
 
   // --model <id|alias> and --effort <level> pass through to the CLI; without them the session default applies.
+  // Either takes one value for every stage, or a list that assigns stages separately:
+  //   --model writer=claude-opus-5-5,*=claude-sonnet-5-5   (* covers the stages not named)
   const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-  if (args.model === true || args.effort === true) die('--model and --effort each need a value');
-  const model = args.model ? String(args.model) : null;
-  const effort = args.effort ? String(args.effort) : null;
-  if (effort && !EFFORTS.includes(effort)) die(`Unknown effort ${effort}. Known: ${EFFORTS.join(', ')}`);
+  const perStage = (flag, check) => {
+    const v = args[flag];
+    if (v === true) die(`--${flag} needs a value`);
+    const map = Object.fromEntries(all.map((s) => [s, null]));
+    if (v === undefined) return { map, label: 'session default' };
+    const text = String(v);
+    if (!text.includes('=')) { check?.(text); for (const s of all) map[s] = text; return { map, label: text }; }
+    let fallback = null;
+    for (const part of text.split(',')) {
+      const [k, val] = part.split('=').map((x) => x.trim());
+      if (!k || !val) die(`--${flag}: expected stage=value pairs, got "${part}"`);
+      if (k !== '*' && !all.includes(k)) die(`--${flag}: unknown stage ${k}. Known: ${all.join(', ')}, *`);
+      check?.(val);
+      if (k === '*') fallback = val; else map[k] = val;
+    }
+    for (const s of all) if (!map[s]) map[s] = fallback;
+    return { map, label: text.replace(/,/g, ', ') };
+  };
+  const models = perStage('model');
+  const efforts = perStage('effort', (e) => { if (!EFFORTS.includes(e)) die(`Unknown effort ${e}. Known: ${EFFORTS.join(', ')}`); });
   // Isolation: load only the project's settings, so user-level hooks and plugins don't add context
   // to every call. That keeps token counts comparable between runs and machines. --user-settings opts out.
   const isolated = !args['user-settings'];
-  const cliArgs = ['-p', '--output-format', 'json', '--no-session-persistence', '--allowedTools', tools, '--permission-mode', 'acceptEdits'];
-  if (model) cliArgs.push('--model', model);
-  if (effort) cliArgs.push('--effort', effort);
-  if (isolated) cliArgs.push('--setting-sources', 'project,local');
+  const baseArgs = ['-p', '--output-format', 'json', '--no-session-persistence', '--allowedTools', tools, '--permission-mode', 'acceptEdits'];
+  if (isolated) baseArgs.push('--setting-sources', 'project,local');
   // The verifier reads the code repos next to this one with `git -C ../<repo>`. Without --add-dir
   // a session may refuse git outside the docs repo, and the stage then "verifies" from the brief alone.
   // Listed last because --add-dir takes a list.
   const repoDirs = config.codeRepos.map((c) => path.resolve(SITE, '..', c.name));
   const missingRepos = repoDirs.filter((d) => !fs.existsSync(d));
   if (missingRepos.length) die(`code repos not found next to this one: ${missingRepos.map((d) => path.basename(d)).join(', ')}`);
-  cliArgs.push('--add-dir', ...repoDirs);
+  const argsFor = (stage) => [
+    ...baseArgs,
+    ...(models.map[stage] ? ['--model', models.map[stage]] : []),
+    ...(efforts.map[stage] ? ['--effort', efforts.map[stage]] : []),
+    '--add-dir', ...repoDirs,
+  ];
   const claudeVersion = spawnSync('claude', ['--version'], { encoding: 'utf8', shell: process.platform === 'win32' }).stdout?.trim() ?? 'unknown';
 
   for (const f of features) {
@@ -324,14 +345,14 @@ async function draft() {
     const prior = fs.existsSync(usageFile) ? JSON.parse(fs.readFileSync(usageFile, 'utf8')) : { stages: {} };
     const record = {
       meta: {
-        runId, release, feature: f.key, model: model ?? 'session default', effort: effort ?? 'session default', isolated, claudeVersion,
+        runId, release, feature: f.key, model: models.label, effort: efforts.label, stageModels: models.map, stageEfforts: efforts.map, isolated, claudeVersion,
         codeRepoRefs: Object.fromEntries(config.codeRepos.map((c) => [c.name, c.ref])),
       },
       stages: prior.stages ?? {},
     };
     for (const stage of stages) {
       console.log(`→ ${f.key}: ${stage}`);
-      const r = spawnSync('claude', cliArgs, {
+      const r = spawnSync('claude', argsFor(stage), {
         cwd: SITE, input: promptFor(f, stage), encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 64 * 1024 * 1024,
       });
       let out;
@@ -340,8 +361,11 @@ async function draft() {
       write(path.join(buildDir(f), `${stage}-log.md`), `${out.result ?? ''}\n`);
       const u = out.usage ?? {};
       const answeredBy = Object.keys(out.modelUsage ?? {});
-      if (model && /^claude-/.test(model) && !answeredBy.includes(model)) console.warn(`  ! asked for ${model}, but ${answeredBy.join(', ') || 'no model'} answered`);
+      const asked = models.map[stage];
+      if (asked && /^claude-/.test(asked) && !answeredBy.includes(asked)) console.warn(`  ! ${stage}: asked for ${asked}, but ${answeredBy.join(', ') || 'no model'} answered`);
       record.stages[stage] = {
+        requested_model: models.map[stage] ?? 'session default',
+        requested_effort: efforts.map[stage] ?? 'session default',
         models: answeredBy,
         input_tokens: u.input_tokens ?? 0,
         output_tokens: u.output_tokens ?? 0,
@@ -508,7 +532,7 @@ async function publish() {
 // ---------- dispatch (last, so every const above is initialised) ----------
 const commands = { extract, prompt, draft, lint, publish };
 if (!commands[cmd]) {
-  console.log('usage: node tools/docs-pipeline/run.mjs <extract|prompt|draft|lint|publish> [--release 8.4] [--feature key] [--inventory file.csv] [--stage writer]\n       draft only: [--model id] [--effort medium] [--user-settings]   any command: [--run id] (separate working folder per run)');
+  console.log('usage: node tools/docs-pipeline/run.mjs <extract|prompt|draft|lint|publish> [--release 8.4] [--feature key] [--inventory file.csv] [--stage writer]\n       draft only: [--model id | stage=id,*=id] [--effort medium | stage=level,*=level] [--user-settings]   any command: [--run id] (separate working folder per run)');
   process.exit(cmd ? 1 : 0);
 }
 await commands[cmd]();

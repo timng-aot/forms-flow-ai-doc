@@ -76,6 +76,14 @@ node tools/docs-pipeline/run.mjs extract --inventory tools/docs-pipeline/input/i
 node tools/docs-pipeline/run.mjs draft --release 8.0 --run sonnet-medium --model claude-sonnet-5-5 --effort medium
 ```
 
+To use a different model (or effort) for each stage, give `--model` or `--effort` a list of `stage=value` pairs. The stages are `writer`, `verifier`, `editor` and `principles`, and `*` covers any stage you don't name. For example, Opus writes and Sonnet does everything else:
+
+```bash
+node tools/docs-pipeline/run.mjs draft --release 8.0 --run opus-writer --model 'writer=claude-opus-5-5,*=claude-sonnet-5-5' --effort medium
+```
+
+Quote the list, because `*` is a shell wildcard. A stage with no model or effort set uses the session default. `usage.json` records the model and effort asked for and the model that answered, for each stage, and the run warns if they differ. A `--stage` rerun applies the same rules, so rerunning one stage with the same flags keeps the assignment.
+
 Each feature folder gets a `usage.json`: the run's settings (model, effort, code repo refs, CLI version) and, per stage, input, output, thinking, cache-read and cache-creation tokens, cost, time and turns. By default `draft` loads only the project's settings (`--setting-sources project,local`), so user-level hooks and plugins don't add context to every call; pass `--user-settings` to load yours.
 
 `draft` also gives the session access to the four code repos in `config.json` (`--add-dir`), which must sit next to this repo (`../forms-flow-ai-ee` and the others); it stops if one is missing. Without that access a session can refuse `git grep` on the repos, and the verifier then "verifies" from the brief alone. If the verifier's report is missing, or says it couldn't read the code, `draft` stops before the editor and principles stages. Pass `--allow-unverified` to carry on anyway, and only when you accept pages that were not checked against code.
