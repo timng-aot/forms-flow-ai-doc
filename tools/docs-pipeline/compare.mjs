@@ -127,6 +127,32 @@ function lintCounts(id, feature) {
   return m ? { errors: +m[1], warnings: +m[2], lines: text.split(/\r?\n/).filter((l) => /^- [✗⚠]/.test(l)) } : null;
 }
 
+// Reads one verify-report.md. Table layouts differ between models (4 or 5 columns), so a claim row is
+// any table row with a cell that starts with a verdict word; the last cell is the basis.
+const VERDICTS = ['supported', 'corrected', 'removed', 'unclear'];
+function verifyStats(file) {
+  if (!fs.existsSync(file)) return null;
+  const text = fs.readFileSync(file, 'utf8');
+  const rows = Object.fromEntries(VERDICTS.map((v) => [v, 0]));
+  let n = 0;
+  let cites = 0;
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.startsWith('|')) continue;
+    const cells = line.replace(/^\||\|\s*$/g, '').split('|').map((c) => c.trim());
+    const verdict = cells.map((c) => c.match(/^(supported|corrected|removed|unclear)\b/i)?.[1]?.toLowerCase()).find(Boolean);
+    if (!verdict) continue;
+    rows[verdict]++; n++;
+    if (/:\d+|\blines? \d+/.test(cells[cells.length - 1])) cites++;
+  }
+  const m = text.match(/Claims checked:\s*(\d+)\s*·\s*supported[^:]*:\s*(\d+)\s*·\s*corrected:\s*(\d+)\s*·\s*removed:\s*(\d+)\s*·\s*unclear:\s*(\d+)/);
+  return {
+    rows, n, cites,
+    statedClaims: m ? +m[1] : null,
+    // The verifier says it didn't read the code (for example, git access to the repos was refused).
+    noCode: /code checked:?\s*none|access (was )?blocked|code (was|could) not be (read|checked)|not checked against code/i.test(text),
+  };
+}
+
 async function metrics() {
   if (runs.length < 2) die('--runs needs at least two run ids, for example --runs opus-medium,sonnet-medium,haiku-medium');
   const features = wantedFeatures.filter((k) => runs.every((id) => fs.existsSync(runDir(id, k))));
@@ -142,6 +168,7 @@ async function metrics() {
     const tot = ZERO();
     const usage = { total: Object.fromEntries(USAGE_FIELDS.map((k) => [k, 0])), byStage: {}, models: new Set(), efforts: new Set(), complete: true };
     const lint = { errors: 0, warnings: 0, lines: [], missing: 0 };
+    const verify = { reports: 0, missing: [], noCode: [], n: 0, cites: 0, rows: Object.fromEntries(VERDICTS.map((v) => [v, 0])), summaryMismatch: [] };
     const perFeature = {};
     for (const k of features) {
       const dir = runDir(id, k);
@@ -167,10 +194,19 @@ async function metrics() {
         }
       } else usage.complete = false;
 
+      const vs = verifyStats(path.join(dir, 'verify-report.md'));
+      if (!vs) verify.missing.push(k);
+      else {
+        verify.reports++; verify.n += vs.n; verify.cites += vs.cites;
+        for (const v of VERDICTS) verify.rows[v] += vs.rows[v];
+        if (vs.noCode) verify.noCode.push(k);
+        if (vs.statedClaims !== null && vs.statedClaims !== vs.n) verify.summaryMismatch.push(`${k} (summary ${vs.statedClaims}, rows ${vs.n})`);
+      }
+
       const l = lintCounts(id, k);
       if (l) { lint.errors += l.errors; lint.warnings += l.warnings; lint.lines.push(...l.lines.map((x) => `${id}: ${x}`)); } else lint.missing++;
     }
-    result[id] = { readability: readability(tot), perFeature, usage: { ...usage, models: [...usage.models], efforts: [...usage.efforts] }, lint };
+    result[id] = { readability: readability(tot), perFeature, usage: { ...usage, models: [...usage.models], efforts: [...usage.efforts] }, lint, verify };
   }
   write(path.join(outDir, 'metrics.json'), JSON.stringify({ release, runs, features, skipped, result }, null, 2) + '\n');
   write(path.join(outDir, 'report.md'), report(features, skipped, result));
@@ -209,10 +245,26 @@ function report(features, skipped, result) {
   out.push(table(['Run', ...rl], ids.map((id) => [id, ...rk.map((k) => result[id].readability[k])])), '');
   out.push('### FK grade by feature', '', table(['Feature', ...ids], features.map((k) => [k, ...ids.map((id) => result[id].perFeature[k].fleschKincaidGrade)])), '');
 
+  out.push('## Verification (from each run\'s verify-report.md)', '', 'Claims are the rows of each report\'s table. "Cites code" is the share of rows whose basis names a file and line, which shows the verifier read the code but not that it was right. More corrections can mean a better verifier or a weaker writer: this table can\'t tell which.', '');
+  const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '–');
+  out.push(table(['Run', 'Reports', 'Claims', 'Supported', 'Corrected', 'Removed', 'Unclear', 'Cites code'], ids.map((id) => {
+    const v = result[id].verify;
+    return [id, `${v.reports}/${features.length}`, v.n, v.rows.supported, v.rows.corrected, v.rows.removed, v.rows.unclear, pct(v.cites, v.n)];
+  })), '');
+  const warns = ids.flatMap((id) => {
+    const v = result[id].verify;
+    return [
+      ...(v.noCode.length ? [`- **${id}: the verifier did not read the code** for ${v.noCode.join(', ')}. Its "supported" verdicts rest on the brief alone, so its cost and time are not comparable with runs that read code.`] : []),
+      ...(v.missing.length ? [`- ${id}: no verify-report.md for ${v.missing.join(', ')}.`] : []),
+      ...(v.summaryMismatch.length ? [`- ${id}: the report's own claim count differs from its table for ${v.summaryMismatch.join('; ')}.`] : []),
+    ];
+  });
+  if (warns.length) out.push(...warns, '');
+
   out.push('## Lint', '', args['no-lint'] ? 'Lint was not run (`--no-lint`).' : table(['Run', 'Errors', 'Warnings', 'Features without a lint report'], ids.map((id) => [id, result[id].lint.errors, result[id].lint.warnings, result[id].lint.missing])), '');
   const lines = ids.flatMap((id) => result[id].lint.lines);
   if (lines.length) out.push('<details><summary>Lint messages</summary>', '', ...lines, '', '</details>', '');
-  out.push('## Not measured here', '', '- Accuracy: read each run\'s `verify-report.md` and `review-notes.md` (held-back behaviour, open questions, design principles findings).', '- Clarity, voice and task focus: use `blind` and `unblind` to score pages without knowing the model.', '');
+  out.push('## Not measured here', '', '- Accuracy: the verification table counts what each verifier did, not whether it was right. Read each run\'s `verify-report.md` and `review-notes.md` (held-back behaviour, open questions, design principles findings), and spot-check "supported" claims against the code.', '- Clarity, voice and task focus: use `blind` and `unblind` to score pages without knowing the model.', '');
   return out.join('\n');
 }
 
